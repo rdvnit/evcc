@@ -127,12 +127,13 @@ func homeyDefaults(usage string, d homey.Device) homeyCapabilities {
 
 	switch usage {
 	case "grid":
-		res.energy = first("meter_power.imported", "meter_power")
-		res.returnEnergy = first("meter_power.exported")
+		res.energy = first("meter_power.imported", "meter_power.import", "meter_power")
+		res.returnEnergy = first("meter_power.exported", "meter_power.export")
 	case "battery":
 		res.power = "-measure_power"
-		res.energy = first("meter_power.discharged")
-		res.returnEnergy = first("meter_power.charged")
+		// some battery apps report import/export from the battery's perspective
+		res.energy = first("meter_power.discharged", "meter_power.export")
+		res.returnEnergy = first("meter_power.charged", "meter_power.import")
 		res.soc = first("measure_battery")
 	default:
 		res.energy = first("meter_power")

@@ -29,6 +29,8 @@ func TestHomeyDefaults(t *testing.T) {
 			homeyCapabilities{power: "measure_power", energy: "meter_power"}},
 		{"battery", d("measure_power", "measure_battery", "meter_power.charged", "meter_power.discharged"),
 			homeyCapabilities{power: "-measure_power", energy: "meter_power.discharged", returnEnergy: "meter_power.charged", soc: "measure_battery"}},
+		{"battery", d("measure_power", "measure_battery", "meter_power", "meter_power.import", "meter_power.export"),
+			homeyCapabilities{power: "-measure_power", energy: "meter_power.export", returnEnergy: "meter_power.import", soc: "measure_battery"}},
 		{"aux", d("measure_power"),
 			homeyCapabilities{power: "measure_power"}},
 	} {
