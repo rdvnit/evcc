@@ -1,0 +1,81 @@
+template: homey
+products:
+  - brand: Homey
+    description:
+      generic: Homey Pro
+group: generic
+requirements:
+  description:
+    en: Requires a Homey Pro with an API key (Homey web app, Settings, API Keys) that may view devices. Devices offering power measurement will be suggested.
+    de: Benötigt einen Homey Pro mit einem API-Schlüssel (Homey Web-App, Einstellungen, API-Schlüssel), der Geräte anzeigen darf. Geräte mit Leistungsmessung werden vorgeschlagen.
+protocols: [http]
+params:
+  - name: usage
+    choice: ["grid", "pv", "battery", "aux"]
+  - name: uri
+    description:
+      de: Homey URI
+      en: Homey URI
+    example: http://192.168.1.10
+    required: true
+  - name: token
+    description:
+      de: API-Schlüssel
+      en: API Key
+    required: true
+  - name: device
+    description:
+      de: Gerät
+      en: Device
+    required: true
+    service: homey/devices?uri={uri}&token={token}&insecure={insecure}&capability=measure_power
+    help:
+      en: Homey device providing the power measurement. Energy and battery level are read from the same device when available.
+      de: Homey-Gerät mit Leistungsmessung. Energie und Batterieladestand werden, wenn vorhanden, vom selben Gerät gelesen.
+  - name: power
+    description:
+      de: Leistungs-Capability
+      en: Power Capability
+    advanced: true
+    example: measure_power
+    help:
+      en: Defaults to measure_power. Prefix with a minus sign to invert.
+      de: Standard ist measure_power. Mit Minuszeichen voranstellen zum Invertieren.
+  - name: energy
+    description:
+      de: Energie-Capability
+      en: Energy Capability
+    advanced: true
+    example: meter_power.imported
+    help:
+      en: Total energy in kWh (grid import or battery discharge). Detected automatically if empty.
+      de: Gesamtenergie in kWh (Netzbezug oder Batterieentladung). Wird automatisch erkannt, wenn leer.
+  - name: returnEnergy
+    description:
+      de: Energie-Capability (Gegenrichtung)
+      en: Return Energy Capability
+    advanced: true
+    example: meter_power.exported
+    help:
+      en: Total energy in reverse direction in kWh (grid export or battery charge). Detected automatically if empty.
+      de: Gesamtenergie in Gegenrichtung in kWh (Netzeinspeisung oder Batterieladung). Wird automatisch erkannt, wenn leer.
+  - name: insecure
+  - name: maxacpower
+  - preset: battery-params
+render: |
+  type: homey
+  uri: {{ .uri }}
+  token: {{ .token }}
+  insecure: {{ .insecure }}
+  device: {{ .device }}
+  usage: {{ .usage }}
+  power: {{ .power }}
+  energy: {{ .energy }}
+  returnenergy: {{ .returnEnergy }}
+  maxacpower: {{ .maxacpower }} # W
+  {{- if eq .usage "battery" }}
+  {{- include "battery-capacity" . }}
+  minsoc: {{ .minsoc }} # %
+  maxsoc: {{ .maxsoc }} # %
+  {{- include "battery-power" . }}
+  {{- end }}
