@@ -4,8 +4,8 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
@@ -59,40 +59,63 @@ func NewHomeyFromConfig(ctx context.Context, other map[string]any) (api.Meter, e
 		return nil, errors.New("missing device")
 	}
 
-	d, err := conn.Device(cc.Device)
-	if err != nil {
-		return nil, fmt.Errorf("device: %w", err)
+	// capabilities are resolved on first successful read, so a Homey that is offline at startup does not fail evcc
+	var (
+		mu       sync.Mutex
+		resolved *homeyCapabilities
+	)
+
+	capabilities := func() (homeyCapabilities, error) {
+		mu.Lock()
+		defer mu.Unlock()
+
+		if resolved != nil {
+			return *resolved, nil
+		}
+
+		d, err := conn.Device(cc.Device)
+		if err != nil {
+			return homeyCapabilities{}, err
+		}
+
+		res := homeyDefaults(cc.Usage, d)
+		res.power = cmp.Or(cc.Power, res.power)
+		res.energy = cmp.Or(cc.Energy, res.energy)
+		res.returnEnergy = cmp.Or(cc.ReturnEnergy, res.returnEnergy)
+		res.soc = cmp.Or(cc.Soc, res.soc)
+		resolved = &res
+
+		return res, nil
 	}
 
-	defaults := homeyDefaults(cc.Usage, d)
-	cc.Power = cmp.Or(cc.Power, defaults.power)
-	cc.Energy = cmp.Or(cc.Energy, defaults.energy)
-	cc.ReturnEnergy = cmp.Or(cc.ReturnEnergy, defaults.returnEnergy)
-	cc.Soc = cmp.Or(cc.Soc, defaults.soc)
-
-	value := func(capability string) func() (float64, error) {
+	value := func(capability func(homeyCapabilities) string) func() (float64, error) {
 		return func() (float64, error) {
-			return conn.FloatValue(cc.Device, capability)
+			caps, err := capabilities()
+			if err != nil {
+				return 0, err
+			}
+
+			c := capability(caps)
+			if c == "" {
+				return 0, api.ErrNotAvailable
+			}
+
+			return conn.FloatValue(cc.Device, c)
 		}
 	}
 
-	m, _ := NewConfigurable(value(cc.Power))
+	m, _ := NewConfigurable(value(func(c homeyCapabilities) string { return c.power }))
 
-	if cc.Energy != "" {
-		implement.Has(m, implement.MeterEnergy(value(cc.Energy)))
-	}
+	implement.Has(m, implement.MeterEnergy(value(func(c homeyCapabilities) string { return c.energy })))
+	implement.Has(m, implement.MeterReturnEnergy(value(func(c homeyCapabilities) string { return c.returnEnergy })))
 
-	if cc.ReturnEnergy != "" {
-		implement.Has(m, implement.MeterReturnEnergy(value(cc.ReturnEnergy)))
-	}
-
-	if cc.Soc != "" {
+	if cc.Usage == "battery" || cc.Soc != "" {
 		socLimiter, err := cc.batterySocLimitsCtx.Decorator(ctx)
 		if err != nil {
 			return nil, err
 		}
 
-		implement.Has(m, implement.Battery(value(cc.Soc)))
+		implement.Has(m, implement.Battery(value(func(c homeyCapabilities) string { return c.soc })))
 		implement.May(m, implement.BatteryCapacity(cc.batteryCapacity.Decorator()))
 		implement.May(m, implement.BatterySocLimiter(socLimiter))
 		implement.May(m, implement.BatteryPowerLimiter(cc.batteryPowerLimits.Decorator()))
